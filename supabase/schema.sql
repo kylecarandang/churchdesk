@@ -1011,6 +1011,34 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.get_my_pending_invitations()
+RETURNS TABLE (
+  id uuid,
+  church_id uuid,
+  church_name text,
+  role text,
+  created_at timestamptz
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    i.id,
+    i.church_id,
+    c.name AS church_name,
+    i.role,
+    i.created_at
+  FROM public.church_invitations i
+  JOIN public.churches c ON c.id = i.church_id
+  WHERE auth.uid() IS NOT NULL
+    AND lower(trim(i.email)) = lower(trim(COALESCE(auth.jwt() ->> 'email', '')))
+    AND i.status = 'pending'
+    AND i.expires_at > now()
+  ORDER BY i.created_at DESC;
+$$;
+
 -- Add an existing account or create an invitation by email (only for user managers)
 CREATE OR REPLACE FUNCTION public.invite_or_add_church_user(
   p_church_id uuid,
@@ -1293,6 +1321,9 @@ GRANT EXECUTE ON FUNCTION public.create_church_with_admin(text, text, text, text
 
 REVOKE ALL ON FUNCTION public.claim_pending_invitations() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.claim_pending_invitations() TO authenticated;
+
+REVOKE ALL ON FUNCTION public.get_my_pending_invitations() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_my_pending_invitations() TO authenticated;
 
 REVOKE ALL ON FUNCTION public.invite_or_add_church_user(uuid, text, text, boolean, boolean, boolean, boolean, boolean, boolean, boolean, boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.invite_or_add_church_user(uuid, text, text, boolean, boolean, boolean, boolean, boolean, boolean, boolean, boolean) TO authenticated;

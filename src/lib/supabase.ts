@@ -46,6 +46,9 @@ export function getFriendlyErrorMessage(error: unknown, fallback = 'Something we
   if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('load failed')) {
     return 'Unable to reach the server. Please check your Wi-Fi or mobile data connection and try again.';
   }
+  if (lower.includes('email rate limit exceeded') || lower.includes('rate limit')) {
+    return 'Too many emails were sent recently. Please wait a bit before trying again (or ask your administrator to disable email confirmation / configure custom SMTP in Supabase).';
+  }
   if (lower.includes('invalid login credentials')) {
     return 'Incorrect email address or password. Please check your details and try again.';
   }

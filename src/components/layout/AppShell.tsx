@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { OfflineBanner } from '../common/OfflineBanner';
 import { MobileBottomNav } from '../navigation/MobileBottomNav';
 import { MoreDrawer } from '../navigation/MoreDrawer';
+import { NotificationBell } from '../navigation/NotificationBell';
 import { Sidebar } from '../navigation/Sidebar';
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -56,14 +57,27 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <p className="text-xs text-ink-600 truncate">{activeChurch?.name ?? 'Church Portal'}</p>
               </div>
             </Link>
-            <Link
-              to="/settings"
-              aria-label="Settings"
-              className="min-h-[44px] min-w-[44px] -mr-2 rounded-xl flex items-center justify-center text-ink-700 hover:bg-cream-200"
-            >
-              <SettingsIcon className="h-5 w-5" aria-hidden="true" />
-            </Link>
+            <div className="flex items-center gap-1 -mr-2">
+              <NotificationBell />
+              <Link
+                to="/settings"
+                aria-label="Settings"
+                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-ink-700 hover:bg-cream-200"
+              >
+                <SettingsIcon className="h-5 w-5" aria-hidden="true" />
+              </Link>
+            </div>
           </header>
+
+          {/* Desktop/Tablet utility bar */}
+          <div className="hidden md:flex items-center justify-between gap-4 px-6 lg:px-8 py-2.5 bg-white/80 border-b border-cream-300 sticky top-0 z-20 backdrop-blur-xs no-print">
+            <p className="text-xs font-medium text-ink-600 truncate">
+              {activeChurch?.name ?? 'Church Portal'}
+            </p>
+            <div className="flex items-center gap-2">
+              <NotificationBell />
+            </div>
+          </div>
 
           <main
             id="main-content"
