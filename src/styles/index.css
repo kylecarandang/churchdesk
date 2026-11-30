@@ -125,3 +125,7 @@
     padding: 6px 8px;
   }
 }
+
+#nl-badge-frame {
+  display: none !important;
+}
