@@ -877,7 +877,7 @@ BEGIN
     RAISE EXCEPTION 'Please enter a valid church name (at least 2 characters).';
   END IF;
 
-  SELECT email INTO v_email FROM auth.users WHERE id = v_user_id;
+  v_email := lower(trim(COALESCE(auth.jwt() ->> 'email', '')));
 
   INSERT INTO public.profiles (id, email, full_name)
   VALUES (
@@ -942,8 +942,8 @@ BEGIN
     RETURN 0;
   END IF;
 
-  SELECT lower(trim(email)) INTO v_email FROM auth.users WHERE id = v_user_id;
-  IF v_email IS NULL OR v_email = '' THEN
+  v_email := lower(trim(COALESCE(auth.jwt() ->> 'email', '')));
+  IF v_email = '' THEN
     RETURN 0;
   END IF;
 
@@ -1279,6 +1279,14 @@ BEGIN
   );
 END;
 $$;
+
+GRANT USAGE ON SCHEMA public TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.try_parse_uuid(text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_church_member(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.has_church_permission(uuid, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.shares_church_with(uuid) TO authenticated;
 
 REVOKE ALL ON FUNCTION public.create_church_with_admin(text, text, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.create_church_with_admin(text, text, text, text, text) TO authenticated;
