@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+@theme {
+  /* Primary Forest Green */
+  --color-forest-50: #f2f7f4;
+  --color-forest-100: #dfece4;
+  --color-forest-200: #c0d9ca;
+  --color-forest-300: #93bda6;
+  --color-forest-400: #61997c;
+  --color-forest-500: #3d7a5c;
+  --color-forest-600: #2b6047;
+  --color-forest-700: #1d4d35;
+  --color-forest-800: #183e2b;
+  --color-forest-900: #133223;
+
+  /* Warm Cream & Off-White Backgrounds */
+  --color-cream-50: #fdfcf9;
+  --color-cream-100: #faf8f3;
+  --color-cream-200: #f3efe4;
+  --color-cream-300: #e7e0ce;
+
+  /* Muted Gold Secondary Accent */
+  --color-gold-50: #fbf8ee;
+  --color-gold-100: #f5edd3;
+  --color-gold-200: #ead8a4;
+  --color-gold-300: #dcbe6f;
+  --color-gold-400: #cc9f44;
+  --color-gold-500: #b38b34;
+  --color-gold-600: #8f6b24;
+  --color-gold-700: #6f511c;
+
+  /* Warm Charcoal Ink */
+  --color-ink-500: #5c6660;
+  --color-ink-600: #46504b;
+  --color-ink-700: #343d38;
+  --color-ink-800: #242b27;
+  --color-ink-900: #1c2420;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-cream-100);
+    color: var(--color-ink-900);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--color-cream-100);
+    color: var(--color-ink-900);
+    overflow-x: hidden;
+  }
+
+  /* Accessible focus ring across keyboard navigation */
+  :focus-visible {
+    outline: 2px solid var(--color-forest-700);
+    outline-offset: 2px;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.safe-pb {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-card {
+    border: 1px solid #d1d5db !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    border-bottom: 1px solid #d1d5db;
+    padding: 6px 8px;
+  }
+}

@@ -1,0 +1,65 @@
+export const strings = {
+  en: {
+    appName: 'ChurchDesk',
+    appTagline: 'Simple, accessible church administration for every ministry.',
+    nav: {
+      dashboard: 'Dashboard',
+      homeShort: 'Home',
+      administrative: 'Administrative',
+      adminShort: 'Admin',
+      finance: 'Finance',
+      operations: 'Operations',
+      reports: 'Reports',
+      help: 'Help & Technical Support',
+      helpShort: 'Help',
+      users: 'User Management',
+      settings: 'Settings',
+      more: 'More',
+      signOut: 'Sign Out',
+    },
+    common: {
+      saveChanges: 'Save Changes',
+      cancel: 'Cancel',
+      close: 'Close',
+      delete: 'Delete',
+      edit: 'Edit',
+      view: 'View',
+      search: 'Search',
+      filter: 'Filter',
+      retry: 'Try Again',
+      loading: 'Loading records...',
+      noData: 'No records found yet.',
+      requiredNotice: 'Fields marked with * are required.',
+      offlineNotice:
+        'You appear to be offline. Changes cannot be saved to the cloud until your internet connection returns.',
+      confirmDeleteTitle: 'Confirm Deletion',
+      printReport: 'Print Report',
+      exportCsv: 'Export CSV',
+      previous: 'Previous',
+      next: 'Next',
+    },
+    dashboard: {
+      title: 'Church Overview',
+      subtitle: 'Congregation care, official records, and upcoming church activities.',
+      quickActions: 'Quick Actions',
+      upcomingActivities: 'Upcoming Activities',
+      recentActivities: 'Recent Administrative Activities',
+      announcements: 'Church Announcements',
+      addMember: 'Add Member',
+      addOfficialRecord: 'Add Official Record',
+      createEvent: 'Create Event',
+      viewActivities: 'View Upcoming Activities',
+    },
+    finance: {
+      title: 'Finance & Stewardship',
+      subtitle: 'Restricted financial ledger for authorized church treasurers and leaders.',
+      recordIncome: 'Record Income',
+      addExpense: 'Add Expense',
+      accountingNote:
+        'Net financial activity equals Total Income minus Total Expenses for the selected period. It does not represent an actual bank or cash-on-hand balance unless opening balances are reconciled separately.',
+    },
+  },
+} as const;
+
+export type SupportedLocale = keyof typeof strings;
+export type TranslationStrings = (typeof strings)['en'];
