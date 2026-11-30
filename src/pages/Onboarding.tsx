@@ -15,10 +15,8 @@ export default function Onboarding() {
   const { showToast } = useToast();
 
   const [churchName, setChurchName] = useState('');
-  const [denomination, setDenomination] = useState('');
   const [city, setCity] = useState('');
   const [province, setProvince] = useState('');
-  const [adminName, setAdminName] = useState(profile?.full_name ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [checkingInvite, setCheckingInvite] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -37,10 +35,10 @@ export default function Onboarding() {
       const sb = getSupabase();
       const { data: newChurchId, error } = await sb.rpc('create_church_with_admin', {
         p_church_name: churchName.trim(),
-        p_denomination: denomination.trim() || null,
+        p_denomination: null,
         p_city: city.trim() || null,
         p_province: province.trim() || null,
-        p_admin_full_name: adminName.trim() || null,
+        p_admin_full_name: profile?.full_name || null,
       });
       if (error) throw error;
 
@@ -145,9 +143,9 @@ export default function Onboarding() {
         {/* Option B: First Administrator Church Setup */}
         <Card>
           <div className="mb-4">
-            <h2 className="text-lg font-semibold text-ink-900">Set Up a New Church</h2>
+            <h2 className="text-lg font-semibold text-ink-900">Set Up Your Church Workspace</h2>
             <p className="text-sm text-ink-600 mt-1">
-              Starting ChurchDesk for your congregation or ministry? Create your church workspace below. You will be registered as the initial Pastor / Administrator.
+              Enter your church or ministry name to create your workspace. You will start as the initial Church Administrator and can add pastors, secretaries, treasurers, and coordinators anytime in User Management.
             </p>
           </div>
 
@@ -170,32 +168,6 @@ export default function Onboarding() {
                 onChange={(e) => setChurchName(e.target.value)}
                 placeholder="Enter church name"
                 required
-              />
-            </FormField>
-
-            <FormField
-              id="setup-admin-name"
-              label="Your Full Name"
-              hint="Displayed to your church team"
-            >
-              <TextInput
-                id="setup-admin-name"
-                value={adminName}
-                onChange={(e) => setAdminName(e.target.value)}
-                placeholder="Example: Ptr. Juan Dela Cruz"
-              />
-            </FormField>
-
-            <FormField
-              id="setup-denomination"
-              label="Denomination or Network (Optional)"
-              hint="Example: Baptist, Evangelical, Independent, Christian Fellowship"
-            >
-              <TextInput
-                id="setup-denomination"
-                value={denomination}
-                onChange={(e) => setDenomination(e.target.value)}
-                placeholder="Optional"
               />
             </FormField>
 

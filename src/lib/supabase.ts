@@ -59,7 +59,7 @@ export function getFriendlyErrorMessage(error: unknown, fallback = 'Something we
     return 'Please use a password with at least 6 characters.';
   }
   if (lower.includes('row-level security') || lower.includes('permission denied') || lower.includes('access denied')) {
-    return 'You do not have permission to perform this action for your church.';
+    return `You do not have permission to perform this action for your church. (${raw})`;
   }
   if (lower.includes('duplicate key') || lower.includes('unique constraint')) {
     return 'A matching record already exists. Please review your entry and avoid duplicates.';
