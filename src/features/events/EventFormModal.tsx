@@ -6,7 +6,9 @@ import { SelectInput } from '../../components/forms/SelectInput';
 import { TextAreaInput } from '../../components/forms/TextAreaInput';
 import { TextInput } from '../../components/forms/TextInput';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
+import { COMMON_MINISTRIES, fetchChurchPeopleSuggestions } from '../../lib/churchSuggestions';
 import { getTodayPH } from '../../lib/format';
+import { isQueuedOffline } from '../../lib/offlineDb';
 import { getFriendlyErrorMessage } from '../../lib/supabase';
 import type { ChurchEvent, EventCategory, EventStatus } from '../../types/database';
 import { createEvent, EVENT_CATEGORY_OPTIONS, updateEvent } from './eventsService';
@@ -14,6 +16,7 @@ import { createEvent, EVENT_CATEGORY_OPTIONS, updateEvent } from './eventsServic
 export function EventFormModal({
   open,
   eventItem,
+  initialDate,
   churchId,
   userId,
   onClose,
@@ -21,6 +24,7 @@ export function EventFormModal({
 }: {
   open: boolean;
   eventItem: ChurchEvent | null;
+  initialDate?: string;
   churchId: string;
   userId: string;
   onClose: () => void;
@@ -36,6 +40,7 @@ export function EventFormModal({
   const [ministryDepartment, setMinistryDepartment] = useState('');
   const [status, setStatus] = useState<EventStatus>('scheduled');
   const [description, setDescription] = useState('');
+  const [peopleSuggestions, setPeopleSuggestions] = useState<string[]>([]);
 
   const [isDirty, setIsDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -45,6 +50,7 @@ export function EventFormModal({
 
   useEffect(() => {
     if (!open) return;
+    void fetchChurchPeopleSuggestions(churchId).then(setPeopleSuggestions);
     if (eventItem) {
       setTitle(eventItem.title);
       setCategory(eventItem.category);
@@ -59,7 +65,7 @@ export function EventFormModal({
     } else {
       setTitle('');
       setCategory('worship_service');
-      setEventDate(getTodayPH());
+      setEventDate(initialDate || getTodayPH());
       setStartTime('09:00');
       setEndTime('');
       setVenue('');
@@ -70,7 +76,7 @@ export function EventFormModal({
     }
     setIsDirty(false);
     setErrorMsg(null);
-  }, [open, eventItem]);
+  }, [open, eventItem, initialDate, churchId]);
 
   const handleClose = () => {
     if (saving) return;
@@ -106,11 +112,19 @@ export function EventFormModal({
         status,
       };
       if (eventItem) {
-        await updateEvent(eventItem.id, userId, payload);
-        onSaved(`Updated "${title.trim()}".`);
+        const res = await updateEvent(eventItem.id, userId, payload, churchId);
+        onSaved(
+          isQueuedOffline(res)
+            ? `Saved offline: "${title.trim()}" will sync when online.`
+            : `Updated "${title.trim()}".`
+        );
       } else {
-        await createEvent(churchId, userId, payload);
-        onSaved(`Created event "${title.trim()}".`);
+        const res = await createEvent(churchId, userId, payload);
+        onSaved(
+          isQueuedOffline(res)
+            ? `Saved offline: "${title.trim()}" queued to sync when online.`
+            : `Created event "${title.trim()}".`
+        );
       }
       setIsDirty(false);
       onClose();
@@ -237,24 +251,46 @@ export function EventFormModal({
         </FormField>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <FormField id="event-coordinator" label="Assigned Coordinator (Optional)">
+          <FormField
+            id="event-coordinator"
+            label="Assigned Coordinator (Optional)"
+            hint="Pick from list or type any name"
+          >
             <TextInput
               id="event-coordinator"
+              list="event-people-suggestions"
               value={coordinator}
               onChange={(e) => setCoordinator(e.target.value)}
-              placeholder="Coordinator name"
+              placeholder="Select or type coordinator name"
             />
           </FormField>
 
-          <FormField id="event-ministry" label="Ministry Team (Optional)">
+          <FormField
+            id="event-ministry"
+            label="Ministry Team (Optional)"
+            hint="Pick from list or type a ministry"
+          >
             <TextInput
               id="event-ministry"
+              list="event-ministry-suggestions"
               value={ministryDepartment}
               onChange={(e) => setMinistryDepartment(e.target.value)}
-              placeholder="Example: Youth Ministry"
+              placeholder="Select or type ministry"
             />
           </FormField>
         </div>
+
+        <datalist id="event-people-suggestions">
+          {peopleSuggestions.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
+
+        <datalist id="event-ministry-suggestions">
+          {COMMON_MINISTRIES.map((ministry) => (
+            <option key={ministry} value={ministry} />
+          ))}
+        </datalist>
 
         <FormField id="event-desc" label="Description (Optional)">
           <TextAreaInput

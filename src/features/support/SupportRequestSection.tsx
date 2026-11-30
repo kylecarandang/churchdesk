@@ -14,6 +14,7 @@ import { TextInput } from '../../components/forms/TextInput';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { formatDateTimePH } from '../../lib/format';
+import { isQueuedOffline, SYNC_COMPLETED_EVENT } from '../../lib/offlineDb';
 import { getFriendlyErrorMessage, getSupabase } from '../../lib/supabase';
 import type { SupportRequest, SupportSection, SupportStatus } from '../../types/database';
 import {
@@ -82,6 +83,12 @@ export function SupportRequestSection() {
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    const onSynced = () => void loadData();
+    window.addEventListener(SYNC_COMPLETED_EVENT, onSynced);
+    return () => window.removeEventListener(SYNC_COMPLETED_EVENT, onSynced);
+  }, [loadData]);
+
   // Targeted Realtime subscription for support requests
   useEffect(() => {
     if (!activeChurch) return;
@@ -123,7 +130,7 @@ export function SupportRequestSection() {
 
     setSubmitting(true);
     try {
-      await createSupportRequest(
+      const created = await createSupportRequest(
         activeChurch.id,
         user.id,
         profile?.full_name || user.email || 'Church User',
@@ -134,11 +141,19 @@ export function SupportRequestSection() {
           description,
         }
       );
-      showToast(
-        'success',
-        'Support request submitted',
-        'Your church administrator can now review your request.'
-      );
+      if (isQueuedOffline(created)) {
+        showToast(
+          'info',
+          'Support request saved offline',
+          'It will be sent automatically when your internet returns.'
+        );
+      } else {
+        showToast(
+          'success',
+          'Support request submitted',
+          'Your church administrator can now review your request.'
+        );
+      }
       setIssueType('');
       setDescription('');
       await loadData();

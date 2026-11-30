@@ -14,6 +14,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../lib/finance';
 import { formatDatePH, formatPHP } from '../../lib/format';
+import { SYNC_COMPLETED_EVENT } from '../../lib/offlineDb';
 import { getFriendlyErrorMessage } from '../../lib/supabase';
 import type { DateRange, FinancialTransaction, TransactionType } from '../../types/database';
 import { getPrivateDocumentUrl } from '../documents/documentsService';
@@ -111,6 +112,12 @@ export function TransactionsTab({
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    const onSynced = () => void loadData();
+    window.addEventListener(SYNC_COMPLETED_EVENT, onSynced);
+    return () => window.removeEventListener(SYNC_COMPLETED_EVENT, onSynced);
+  }, [loadData]);
+
   const handleOpenReceipt = async (tx: FinancialTransaction) => {
     if (!tx.receipt_document) return;
     try {
@@ -125,11 +132,19 @@ export function TransactionsTab({
   };
 
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !activeChurch || !user) return;
     setDeleting(true);
     try {
-      await deleteTransaction(deleteTarget.id);
-      showToast('success', 'Transaction deleted');
+      const res = await deleteTransaction(deleteTarget.id, {
+        userId: user.id,
+        churchId: activeChurch.id,
+        label: deleteTarget.description,
+      });
+      showToast(
+        res.queued ? 'info' : 'success',
+        res.queued ? 'Delete queued offline' : 'Transaction deleted',
+        res.queued ? 'Will sync when internet returns.' : undefined
+      );
       setDeleteTarget(null);
       await loadData();
       onDataChanged();

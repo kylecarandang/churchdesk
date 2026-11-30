@@ -15,6 +15,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { ALL_BUDGET_CATEGORIES } from '../../lib/finance';
 import { formatPHP, getCurrentMonthYearPH } from '../../lib/format';
+import { isQueuedOffline, SYNC_COMPLETED_EVENT } from '../../lib/offlineDb';
 import { getFriendlyErrorMessage } from '../../lib/supabase';
 import { validatePositiveAmount } from '../../lib/utils';
 import type { Budget, FinancialTransaction } from '../../types/database';
@@ -91,6 +92,12 @@ export function BudgetsTab({ canManage }: { canManage: boolean }) {
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    const onSynced = () => void loadData();
+    window.addEventListener(SYNC_COMPLETED_EVENT, onSynced);
+    return () => window.removeEventListener(SYNC_COMPLETED_EVENT, onSynced);
+  }, [loadData]);
+
   const computeActualSpent = (budget: Budget): number => {
     let total = 0;
     for (const tx of expenses) {
@@ -137,7 +144,7 @@ export function BudgetsTab({ canManage }: { canManage: boolean }) {
 
     setSaving(true);
     try {
-      await saveBudget(activeChurch.id, user.id, {
+      const saved = await saveBudget(activeChurch.id, user.id, {
         id: editing?.id,
         category,
         period_year: year,
@@ -145,7 +152,11 @@ export function BudgetsTab({ canManage }: { canManage: boolean }) {
         allocated_amount: check.value,
         notes: notes || null,
       });
-      showToast('success', 'Budget saved');
+      showToast(
+        isQueuedOffline(saved) ? 'info' : 'success',
+        isQueuedOffline(saved) ? 'Budget saved offline' : 'Budget saved',
+        isQueuedOffline(saved) ? 'Will sync automatically when online.' : undefined
+      );
       setModalOpen(false);
       await loadData();
     } catch (error) {
@@ -156,11 +167,19 @@ export function BudgetsTab({ canManage }: { canManage: boolean }) {
   };
 
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !activeChurch || !user) return;
     setDeleting(true);
     try {
-      await deleteBudget(deleteTarget.id);
-      showToast('success', 'Budget removed');
+      const res = await deleteBudget(deleteTarget.id, {
+        userId: user.id,
+        churchId: activeChurch.id,
+        label: deleteTarget.category,
+      });
+      showToast(
+        res.queued ? 'info' : 'success',
+        res.queued ? 'Delete queued offline' : 'Budget removed',
+        res.queued ? 'Will sync when internet returns.' : undefined
+      );
       setDeleteTarget(null);
       await loadData();
     } catch (error) {

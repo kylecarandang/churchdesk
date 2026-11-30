@@ -14,6 +14,7 @@ import { TextInput } from '../../components/forms/TextInput';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { formatDatePH } from '../../lib/format';
+import { SYNC_COMPLETED_EVENT } from '../../lib/offlineDb';
 import { getFriendlyErrorMessage } from '../../lib/supabase';
 import type { Member, MembershipStatus } from '../../types/database';
 import { MemberFormModal } from './MemberFormModal';
@@ -96,15 +97,27 @@ export function MembersTab({ openNewSignal }: { openNewSignal?: boolean }) {
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    const onSynced = () => void loadData();
+    window.addEventListener(SYNC_COMPLETED_EVENT, onSynced);
+    return () => window.removeEventListener(SYNC_COMPLETED_EVENT, onSynced);
+  }, [loadData]);
+
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !activeChurch || !user) return;
     setDeleting(true);
     try {
-      await deleteMember(deleteTarget.id);
+      const res = await deleteMember(deleteTarget.id, {
+        userId: user.id,
+        churchId: activeChurch.id,
+        label: `${deleteTarget.first_name} ${deleteTarget.last_name}`,
+      });
       showToast(
-        'success',
-        'Member deleted',
-        `${deleteTarget.first_name} ${deleteTarget.last_name} was removed.`
+        res.queued ? 'info' : 'success',
+        res.queued ? 'Delete queued offline' : 'Member deleted',
+        res.queued
+          ? `Removal of ${deleteTarget.first_name} ${deleteTarget.last_name} will sync when online.`
+          : `${deleteTarget.first_name} ${deleteTarget.last_name} was removed.`
       );
       setDeleteTarget(null);
       await loadData();

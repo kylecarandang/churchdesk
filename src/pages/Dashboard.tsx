@@ -19,6 +19,12 @@ import { AnnouncementsSection } from '../features/announcements/AnnouncementsSec
 import { fetchActiveAnnouncements } from '../features/announcements/announcementsService';
 import { useAuth } from '../hooks/useAuth';
 import { formatDatePH, formatDateTimePH, formatTime12h, getTodayPH } from '../lib/format';
+import {
+  isOfflineError,
+  readCache,
+  SYNC_COMPLETED_EVENT,
+  writeCache,
+} from '../lib/offlineDb';
 import { ROLE_LABELS } from '../lib/permissions';
 import { getFriendlyErrorMessage, getSupabase } from '../lib/supabase';
 import type { Announcement, ChurchEvent, DashboardSummary } from '../types/database';
@@ -46,8 +52,23 @@ export default function Dashboard() {
     if (!activeChurch) return;
     setLoading(true);
     setErrorMsg(null);
+    const cacheKey = `dashboard_${activeChurch.id}`;
 
     try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const cached = await readCache<{
+          summary: DashboardSummary;
+          upcomingEvents: ChurchEvent[];
+          announcements: Announcement[];
+        }>(cacheKey);
+        if (cached?.data) {
+          setSummary(cached.data.summary);
+          setUpcomingEvents(cached.data.upcomingEvents);
+          setAnnouncements(cached.data.announcements);
+          return;
+        }
+      }
+
       const sb = getSupabase();
       const today = getTodayPH();
 
@@ -68,10 +89,30 @@ export default function Dashboard() {
       if (summaryRes.error) throw summaryRes.error;
       if (eventsRes.error) throw eventsRes.error;
 
-      setSummary(summaryRes.data as DashboardSummary);
-      setUpcomingEvents((eventsRes.data ?? []) as ChurchEvent[]);
+      const nextSummary = summaryRes.data as DashboardSummary;
+      const nextEvents = (eventsRes.data ?? []) as ChurchEvent[];
+      setSummary(nextSummary);
+      setUpcomingEvents(nextEvents);
       setAnnouncements(announcementsData);
+      await writeCache(cacheKey, '', activeChurch.id, {
+        summary: nextSummary,
+        upcomingEvents: nextEvents,
+        announcements: announcementsData,
+      });
     } catch (error) {
+      if (isOfflineError(error)) {
+        const cached = await readCache<{
+          summary: DashboardSummary;
+          upcomingEvents: ChurchEvent[];
+          announcements: Announcement[];
+        }>(cacheKey);
+        if (cached?.data) {
+          setSummary(cached.data.summary);
+          setUpcomingEvents(cached.data.upcomingEvents);
+          setAnnouncements(cached.data.announcements);
+          return;
+        }
+      }
       setErrorMsg(getFriendlyErrorMessage(error, 'Unable to load the church overview.'));
     } finally {
       setLoading(false);
@@ -80,6 +121,12 @@ export default function Dashboard() {
 
   useEffect(() => {
     void loadDashboard();
+  }, [loadDashboard]);
+
+  useEffect(() => {
+    const onSynced = () => void loadDashboard();
+    window.addEventListener(SYNC_COMPLETED_EVENT, onSynced);
+    return () => window.removeEventListener(SYNC_COMPLETED_EVENT, onSynced);
   }, [loadDashboard]);
 
   // Selective Realtime subscription for Events & Announcements only

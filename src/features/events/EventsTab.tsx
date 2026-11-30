@@ -13,6 +13,7 @@ import { TextInput } from '../../components/forms/TextInput';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { formatDatePH, formatTime12h } from '../../lib/format';
+import { SYNC_COMPLETED_EVENT } from '../../lib/offlineDb';
 import { getFriendlyErrorMessage, getSupabase } from '../../lib/supabase';
 import type { ChurchEvent, EventCategory, EventStatus } from '../../types/database';
 import { EventFormModal } from './EventFormModal';
@@ -37,7 +38,7 @@ export function EventsTab({ openNewSignal }: { openNewSignal?: boolean }) {
   const { showToast } = useToast();
   const canManage = can('can_manage_operations');
 
-  const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
+  const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
   const [timeframe, setTimeframe] = useState<'upcoming' | 'past' | 'all'>('upcoming');
   const [categoryFilter, setCategoryFilter] = useState<EventCategory | 'all'>('all');
   const [search, setSearch] = useState('');
@@ -51,6 +52,8 @@ export function EventsTab({ openNewSignal }: { openNewSignal?: boolean }) {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ChurchEvent | null>(null);
+  const [initialEventDate, setInitialEventDate] = useState<string | undefined>(undefined);
+  const [calendarRefreshSignal, setCalendarRefreshSignal] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState<ChurchEvent | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -114,13 +117,28 @@ export function EventsTab({ openNewSignal }: { openNewSignal?: boolean }) {
     };
   }, [activeChurch, loadData]);
 
+  useEffect(() => {
+    const onSynced = () => void loadData();
+    window.addEventListener(SYNC_COMPLETED_EVENT, onSynced);
+    return () => window.removeEventListener(SYNC_COMPLETED_EVENT, onSynced);
+  }, [loadData]);
+
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !activeChurch || !user) return;
     setDeleting(true);
     try {
-      await deleteEvent(deleteTarget.id);
-      showToast('success', 'Event deleted');
+      const res = await deleteEvent(deleteTarget.id, {
+        userId: user.id,
+        churchId: activeChurch.id,
+        label: deleteTarget.title,
+      });
+      showToast(
+        res.queued ? 'info' : 'success',
+        res.queued ? 'Delete queued offline' : 'Event deleted',
+        res.queued ? 'Will sync when internet connection returns.' : undefined
+      );
       setDeleteTarget(null);
+      setCalendarRefreshSignal((n) => n + 1);
       await loadData();
     } catch (error) {
       showToast('error', 'Unable to delete event', getFriendlyErrorMessage(error));
@@ -183,27 +201,27 @@ export function EventsTab({ openNewSignal }: { openNewSignal?: boolean }) {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="hidden lg:inline-flex rounded-xl border border-cream-300 bg-cream-50 p-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="inline-flex rounded-xl border border-cream-300 bg-cream-50 p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('calendar')}
+                className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
+                  viewMode === 'calendar' ? 'bg-white shadow-xs text-ink-900 font-semibold' : 'text-ink-600'
+                }`}
+              >
+                <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+                Calendar
+              </button>
               <button
                 type="button"
                 onClick={() => setViewMode('list')}
-                className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
-                  viewMode === 'list' ? 'bg-white shadow-xs text-ink-900' : 'text-ink-600'
+                className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
+                  viewMode === 'list' ? 'bg-white shadow-xs text-ink-900 font-semibold' : 'text-ink-600'
                 }`}
               >
                 <List className="h-4 w-4" aria-hidden="true" />
                 List
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('calendar')}
-                className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
-                  viewMode === 'calendar' ? 'bg-white shadow-xs text-ink-900' : 'text-ink-600'
-                }`}
-              >
-                <LayoutGrid className="h-4 w-4" aria-hidden="true" />
-                Month Grid
               </button>
             </div>
 
@@ -211,6 +229,7 @@ export function EventsTab({ openNewSignal }: { openNewSignal?: boolean }) {
               <Button
                 onClick={() => {
                   setEditing(null);
+                  setInitialEventDate(undefined);
                   setFormOpen(true);
                 }}
                 icon={<Plus className="h-4 w-4" />}
@@ -224,12 +243,19 @@ export function EventsTab({ openNewSignal }: { openNewSignal?: boolean }) {
         {viewMode === 'calendar' && activeChurch ? (
           <MonthScheduleView
             churchId={activeChurch.id}
-            onSelectEvent={(ev) => {
-              if (canManage) {
-                setEditing(ev);
-                setFormOpen(true);
-              }
+            canManage={canManage}
+            refreshSignal={calendarRefreshSignal}
+            onAddForDate={(dateStr) => {
+              setEditing(null);
+              setInitialEventDate(dateStr);
+              setFormOpen(true);
             }}
+            onEditEvent={(ev) => {
+              setEditing(ev);
+              setInitialEventDate(undefined);
+              setFormOpen(true);
+            }}
+            onDeleteEvent={(ev) => setDeleteTarget(ev)}
           />
         ) : (
           <>
@@ -402,11 +428,13 @@ export function EventsTab({ openNewSignal }: { openNewSignal?: boolean }) {
         <EventFormModal
           open={formOpen}
           eventItem={editing}
+          initialDate={initialEventDate}
           churchId={activeChurch.id}
           userId={user.id}
           onClose={() => setFormOpen(false)}
           onSaved={(msg) => {
             showToast('success', 'Event saved', msg);
+            setCalendarRefreshSignal((n) => n + 1);
             void loadData();
           }}
         />

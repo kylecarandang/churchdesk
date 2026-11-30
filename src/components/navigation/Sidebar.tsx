@@ -114,7 +114,7 @@ export function Sidebar({
       </nav>
 
       {/* Account footer */}
-      <div className="border-t border-cream-300 p-3 bg-cream-50">
+      <div className="border-t border-cream-300 p-3 pb-14 bg-cream-50">
         {!collapsed ? (
           <div className="mb-2 px-1">
             <p className="text-xs font-semibold text-ink-900 truncate">

@@ -8,6 +8,12 @@ import {
   type ReactNode,
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
+import {
+  clearAllOfflineData,
+  isOfflineError,
+  readCache,
+  writeCache,
+} from '../lib/offlineDb';
 import { getFriendlyErrorMessage, isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { Church, ChurchMembership, PermissionKey, Profile } from '../types/database';
 import { hasPermission } from '../lib/permissions';
@@ -84,6 +90,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       try {
         const userId = currentSession.user.id;
+        const authCacheKey = `auth_${userId}`;
+
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          const cached = await readCache<{
+            profile: Profile | null;
+            memberships: ChurchMembership[];
+          }>(authCacheKey);
+          if (cached?.data) {
+            setProfile(cached.data.profile);
+            setMemberships(cached.data.memberships);
+            setSelectedChurchId((prev) => {
+              if (prev && cached.data.memberships.some((m) => m.church_id === prev)) {
+                return prev;
+              }
+              return cached.data.memberships[0]?.church_id ?? null;
+            });
+            return cached.data.memberships;
+          }
+        }
 
         // Attempt to claim any pending invitations silently without blocking load
         try {
@@ -147,6 +172,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(loadedProfile);
         setMemberships(loadedMemberships);
 
+        await writeCache(
+          authCacheKey,
+          userId,
+          loadedMemberships[0]?.church_id ?? '',
+          { profile: loadedProfile, memberships: loadedMemberships }
+        );
+
         setSelectedChurchId((prev) => {
           if (prev && loadedMemberships.some((m) => m.church_id === prev)) {
             return prev;
@@ -164,6 +196,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         return loadedMemberships;
       } catch (error) {
+        if (isOfflineError(error)) {
+          const cached = await readCache<{
+            profile: Profile | null;
+            memberships: ChurchMembership[];
+          }>(`auth_${currentSession.user.id}`);
+          if (cached?.data) {
+            setProfile(cached.data.profile);
+            setMemberships(cached.data.memberships);
+            setSelectedChurchId((prev) => {
+              if (prev && cached.data.memberships.some((m) => m.church_id === prev)) {
+                return prev;
+              }
+              return cached.data.memberships[0]?.church_id ?? null;
+            });
+            return cached.data.memberships;
+          }
+        }
         setAuthError(
           getFriendlyErrorMessage(error, 'Unable to load your church account right now.')
         );
@@ -263,6 +312,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     clearSessionDrafts();
+    await clearAllOfflineData();
     if (!supabase) return;
     await supabase.auth.signOut();
   }, []);

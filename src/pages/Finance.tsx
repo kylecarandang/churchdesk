@@ -13,6 +13,7 @@ import { TransactionsTab } from '../features/finance/TransactionsTab';
 import { fetchTransactionsForPeriod } from '../features/finance/financeService';
 import { useAuth } from '../hooks/useAuth';
 import { getPeriodDateRange, getTodayPH } from '../lib/format';
+import { SYNC_COMPLETED_EVENT } from '../lib/offlineDb';
 import { getFriendlyErrorMessage } from '../lib/supabase';
 import type { FinancialTransaction, PeriodPreset } from '../types/database';
 
@@ -67,6 +68,12 @@ export default function Finance() {
 
   useEffect(() => {
     void loadPeriodData();
+  }, [loadPeriodData]);
+
+  useEffect(() => {
+    const onSynced = () => void loadPeriodData();
+    window.addEventListener(SYNC_COMPLETED_EVENT, onSynced);
+    return () => window.removeEventListener(SYNC_COMPLETED_EVENT, onSynced);
   }, [loadPeriodData]);
 
   if (!canAccess) {

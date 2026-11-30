@@ -6,7 +6,9 @@ import { SelectInput } from '../../components/forms/SelectInput';
 import { TextAreaInput } from '../../components/forms/TextAreaInput';
 import { TextInput } from '../../components/forms/TextInput';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
+import { fetchChurchPeopleSuggestions } from '../../lib/churchSuggestions';
 import { getTodayPH } from '../../lib/format';
+import { isQueuedOffline } from '../../lib/offlineDb';
 import { getFriendlyErrorMessage } from '../../lib/supabase';
 import type { OfficialRecord, OfficialRecordType } from '../../types/database';
 import { createOfficialRecord, updateOfficialRecord } from './officialRecordsService';
@@ -34,6 +36,7 @@ export function OfficialRecordFormModal({
   const [officiant, setOfficiant] = useState('');
   const [location, setLocation] = useState('');
   const [notes, setNotes] = useState('');
+  const [peopleSuggestions, setPeopleSuggestions] = useState<string[]>([]);
 
   const [isDirty, setIsDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -43,6 +46,7 @@ export function OfficialRecordFormModal({
 
   useEffect(() => {
     if (!open) return;
+    void fetchChurchPeopleSuggestions(churchId).then(setPeopleSuggestions);
     if (record) {
       setRecordType(record.record_type);
       setPersonInvolved(record.person_involved);
@@ -64,7 +68,7 @@ export function OfficialRecordFormModal({
     }
     setIsDirty(false);
     setErrorMsg(null);
-  }, [open, record]);
+  }, [open, record, churchId]);
 
   const handleClose = () => {
     if (saving) return;
@@ -98,11 +102,19 @@ export function OfficialRecordFormModal({
         notes: notes || null,
       };
       if (record) {
-        await updateOfficialRecord(record.id, userId, payload);
-        onSaved('Updated official church record.');
+        const res = await updateOfficialRecord(record.id, userId, payload, churchId);
+        onSaved(
+          isQueuedOffline(res)
+            ? 'Official record saved offline. Will sync automatically when online.'
+            : 'Updated official church record.'
+        );
       } else {
-        await createOfficialRecord(churchId, userId, payload);
-        onSaved('Added new official church record.');
+        const res = await createOfficialRecord(churchId, userId, payload);
+        onSaved(
+          isQueuedOffline(res)
+            ? 'Official record queued offline. Will sync automatically when online.'
+            : 'Added new official church record.'
+        );
       }
       setIsDirty(false);
       onClose();
@@ -174,15 +186,16 @@ export function OfficialRecordFormModal({
           required
           hint={
             recordType === 'wedding'
-              ? 'Example: Juan Dela Cruz & Maria Santos'
-              : 'Example: Maria Clara Santos'
+              ? 'Pick from list or type names (e.g. Juan Dela Cruz & Maria Santos)'
+              : 'Pick from list or type full name'
           }
         >
           <TextInput
             id="rec-person"
+            list="rec-people-suggestions"
             value={personInvolved}
             onChange={(e) => setPersonInvolved(e.target.value)}
-            placeholder="Full name(s)"
+            placeholder="Select or type full name(s)"
             required
           />
         </FormField>
@@ -211,14 +224,25 @@ export function OfficialRecordFormModal({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <FormField id="rec-officiant" label="Officiating Pastor (Optional)">
+          <FormField
+            id="rec-officiant"
+            label="Officiating Pastor (Optional)"
+            hint="Pick from list or type any pastor name"
+          >
             <TextInput
               id="rec-officiant"
+              list="rec-people-suggestions"
               value={officiant}
               onChange={(e) => setOfficiant(e.target.value)}
-              placeholder="Pastor or minister name"
+              placeholder="Select or type pastor name"
             />
           </FormField>
+
+          <datalist id="rec-people-suggestions">
+            {peopleSuggestions.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
 
           <FormField id="rec-location" label="Venue / Location (Optional)">
             <TextInput

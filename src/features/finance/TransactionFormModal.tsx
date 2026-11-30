@@ -7,6 +7,7 @@ import { TextInput } from '../../components/forms/TextInput';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../lib/finance';
 import { getTodayPH } from '../../lib/format';
+import { isQueuedOffline } from '../../lib/offlineDb';
 import { getFriendlyErrorMessage } from '../../lib/supabase';
 import { validatePositiveAmount } from '../../lib/utils';
 import type { FinancialTransaction, TransactionType } from '../../types/database';
@@ -96,9 +97,17 @@ export function TransactionFormModal({
       return;
     }
 
-    if (receiptFile && receiptFile.size > MAX_RECEIPT_BYTES) {
-      setErrorMsg('Receipt file must be 10 MB or smaller.');
-      return;
+    if (receiptFile) {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setErrorMsg(
+          'Receipt file uploads require an internet connection. Remove the file attachment to queue this entry offline, or wait until you are back online.'
+        );
+        return;
+      }
+      if (receiptFile.size > MAX_RECEIPT_BYTES) {
+        setErrorMsg('Receipt file must be 10 MB or smaller.');
+        return;
+      }
     }
 
     setSaving(true);
@@ -130,14 +139,18 @@ export function TransactionFormModal({
       };
 
       if (transaction) {
-        await updateTransaction(transaction.id, userId, payload);
+        const res = await updateTransaction(transaction.id, userId, payload, churchId);
         onSaved(
-          `Updated ${transactionType === 'income' ? 'income' : 'expense'} entry.`
+          isQueuedOffline(res)
+            ? `Saved offline: ${transactionType} update queued to sync when online.`
+            : `Updated ${transactionType === 'income' ? 'income' : 'expense'} entry.`
         );
       } else {
-        await createTransaction(churchId, userId, payload);
+        const res = await createTransaction(churchId, userId, payload);
         onSaved(
-          `Saved ${transactionType === 'income' ? 'income' : 'expense'} entry.`
+          isQueuedOffline(res)
+            ? `Saved offline: ${transactionType} entry queued to sync when online.`
+            : `Saved ${transactionType === 'income' ? 'income' : 'expense'} entry.`
         );
       }
       setIsDirty(false);

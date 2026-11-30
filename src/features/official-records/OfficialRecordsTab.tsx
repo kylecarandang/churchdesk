@@ -14,6 +14,7 @@ import { TextInput } from '../../components/forms/TextInput';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { formatDatePH } from '../../lib/format';
+import { SYNC_COMPLETED_EVENT } from '../../lib/offlineDb';
 import { getFriendlyErrorMessage } from '../../lib/supabase';
 import type { OfficialRecord, OfficialRecordType } from '../../types/database';
 import { OfficialRecordFormModal } from './OfficialRecordFormModal';
@@ -96,12 +97,26 @@ export function OfficialRecordsTab({ openNewSignal }: { openNewSignal?: boolean 
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    const onSynced = () => void loadData();
+    window.addEventListener(SYNC_COMPLETED_EVENT, onSynced);
+    return () => window.removeEventListener(SYNC_COMPLETED_EVENT, onSynced);
+  }, [loadData]);
+
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !activeChurch || !user) return;
     setDeleting(true);
     try {
-      await deleteOfficialRecord(deleteTarget.id);
-      showToast('success', 'Official record deleted');
+      const res = await deleteOfficialRecord(deleteTarget.id, {
+        userId: user.id,
+        churchId: activeChurch.id,
+        label: deleteTarget.person_involved,
+      });
+      showToast(
+        res.queued ? 'info' : 'success',
+        res.queued ? 'Delete queued offline' : 'Official record deleted',
+        res.queued ? 'Will sync when internet connection returns.' : undefined
+      );
       setDeleteTarget(null);
       await loadData();
     } catch (error) {

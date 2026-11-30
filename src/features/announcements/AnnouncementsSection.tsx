@@ -12,6 +12,7 @@ import { TextInput } from '../../components/forms/TextInput';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { formatDatePH, getTodayPH } from '../../lib/format';
+import { isQueuedOffline } from '../../lib/offlineDb';
 import { getFriendlyErrorMessage } from '../../lib/supabase';
 import type { Announcement } from '../../types/database';
 import {
@@ -93,11 +94,19 @@ export function AnnouncementsSection({
         is_active: true,
       };
       if (editing) {
-        await updateAnnouncement(editing.id, user.id, payload);
-        showToast('success', 'Announcement updated');
+        const res = await updateAnnouncement(editing.id, user.id, payload, activeChurch.id);
+        showToast(
+          isQueuedOffline(res) ? 'info' : 'success',
+          isQueuedOffline(res) ? 'Saved offline' : 'Announcement updated',
+          isQueuedOffline(res) ? 'Will sync when internet returns.' : undefined
+        );
       } else {
-        await createAnnouncement(activeChurch.id, user.id, payload);
-        showToast('success', 'Announcement posted');
+        const res = await createAnnouncement(activeChurch.id, user.id, payload);
+        showToast(
+          isQueuedOffline(res) ? 'info' : 'success',
+          isQueuedOffline(res) ? 'Saved offline' : 'Announcement posted',
+          isQueuedOffline(res) ? 'Will sync when internet returns.' : undefined
+        );
       }
       setModalOpen(false);
       onChanged();
@@ -109,11 +118,19 @@ export function AnnouncementsSection({
   };
 
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !activeChurch || !user) return;
     setDeleting(true);
     try {
-      await deleteAnnouncement(deleteTarget.id);
-      showToast('success', 'Announcement removed');
+      const res = await deleteAnnouncement(deleteTarget.id, {
+        userId: user.id,
+        churchId: activeChurch.id,
+        label: deleteTarget.title,
+      });
+      showToast(
+        res.queued ? 'info' : 'success',
+        res.queued ? 'Delete queued offline' : 'Announcement removed',
+        res.queued ? 'Will sync when internet returns.' : undefined
+      );
       setDeleteTarget(null);
       onChanged();
     } catch (error) {

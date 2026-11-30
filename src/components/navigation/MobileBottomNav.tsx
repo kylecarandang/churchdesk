@@ -13,7 +13,7 @@ export function MobileBottomNav({ onOpenMore }: { onOpenMore: () => void }) {
     <nav
       aria-label="Mobile bottom navigation"
       style={{ gridTemplateColumns: `repeat(${totalCols}, minmax(0, 1fr))` }}
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 grid bg-white border-t border-cream-300 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] safe-pb no-print"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 grid bg-white border-t border-cream-300 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] pb-12 safe-pb no-print"
     >
       {primary.map((item) => (
         <NavLink

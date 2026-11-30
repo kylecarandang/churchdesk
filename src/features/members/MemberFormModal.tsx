@@ -7,6 +7,7 @@ import { TextAreaInput } from '../../components/forms/TextAreaInput';
 import { TextInput } from '../../components/forms/TextInput';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
 import { getTodayPH } from '../../lib/format';
+import { isQueuedOffline } from '../../lib/offlineDb';
 import { getFriendlyErrorMessage } from '../../lib/supabase';
 import { isValidEmail } from '../../lib/utils';
 import type { Member, MembershipStatus } from '../../types/database';
@@ -107,11 +108,19 @@ export function MemberFormModal({
         notes: notes || null,
       };
       if (member) {
-        await updateMember(member.id, userId, payload);
-        onSaved(`Updated member record for ${firstName.trim()} ${lastName.trim()}.`);
+        const res = await updateMember(member.id, userId, payload, churchId);
+        onSaved(
+          isQueuedOffline(res)
+            ? `Saved offline for ${firstName.trim()} ${lastName.trim()}. Will sync automatically when online.`
+            : `Updated member record for ${firstName.trim()} ${lastName.trim()}.`
+        );
       } else {
-        await createMember(churchId, userId, payload);
-        onSaved(`Added ${firstName.trim()} ${lastName.trim()} to church members.`);
+        const res = await createMember(churchId, userId, payload);
+        onSaved(
+          isQueuedOffline(res)
+            ? `Saved offline: ${firstName.trim()} ${lastName.trim()} queued to sync when online.`
+            : `Added ${firstName.trim()} ${lastName.trim()} to church members.`
+        );
       }
       setIsDirty(false);
       onClose();

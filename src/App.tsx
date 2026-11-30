@@ -4,6 +4,7 @@ import { LoadingState } from './components/common/LoadingState';
 import { ToastContainer } from './components/common/ToastContainer';
 import { AppShell } from './components/layout/AppShell';
 import { AuthProvider, useAuth } from './hooks/useAuth';
+import { OfflineSyncProvider } from './hooks/useOfflineSync';
 import { ToastProvider } from './hooks/useToast';
 import { I18nProvider } from './i18n';
 
@@ -89,10 +90,12 @@ export default function App() {
     <I18nProvider>
       <ToastProvider>
         <AuthProvider>
-          <BrowserRouter>
-            <AppRoutes />
-            <ToastContainer />
-          </BrowserRouter>
+          <OfflineSyncProvider>
+            <BrowserRouter>
+              <AppRoutes />
+              <ToastContainer />
+            </BrowserRouter>
+          </OfflineSyncProvider>
         </AuthProvider>
       </ToastProvider>
     </I18nProvider>

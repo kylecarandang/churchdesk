@@ -15,7 +15,13 @@ import { TextAreaInput } from '../../components/forms/TextAreaInput';
 import { TextInput } from '../../components/forms/TextInput';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
+import {
+  COMMON_MINISTRIES,
+  COMMON_VOLUNTEER_ROLES,
+  fetchChurchPeopleSuggestions,
+} from '../../lib/churchSuggestions';
 import { formatDatePH, getTodayPH } from '../../lib/format';
+import { isQueuedOffline, SYNC_COMPLETED_EVENT } from '../../lib/offlineDb';
 import { getFriendlyErrorMessage } from '../../lib/supabase';
 import type {
   ChurchEvent,
@@ -63,6 +69,7 @@ export function VolunteerAssignmentsTab() {
   const [eventId, setEventId] = useState('');
   const [status, setStatus] = useState<VolunteerStatus>('assigned');
   const [notes, setNotes] = useState('');
+  const [peopleSuggestions, setPeopleSuggestions] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -82,7 +89,7 @@ export function VolunteerAssignmentsTab() {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [volRes, upcoming] = await Promise.all([
+      const [volRes, upcoming, people] = await Promise.all([
         fetchVolunteerAssignments({
           churchId: activeChurch.id,
           page,
@@ -91,10 +98,12 @@ export function VolunteerAssignmentsTab() {
           status: statusFilter,
         }),
         fetchUpcomingEventsSimple(activeChurch.id),
+        fetchChurchPeopleSuggestions(activeChurch.id),
       ]);
       setItems(volRes.items);
       setTotalCount(volRes.totalCount);
       setEventsList(upcoming);
+      setPeopleSuggestions(people);
     } catch (error) {
       setErrorMsg(getFriendlyErrorMessage(error, 'Unable to load volunteer assignments.'));
     } finally {
@@ -104,6 +113,12 @@ export function VolunteerAssignmentsTab() {
 
   useEffect(() => {
     void loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    const onSynced = () => void loadData();
+    window.addEventListener(SYNC_COMPLETED_EVENT, onSynced);
+    return () => window.removeEventListener(SYNC_COMPLETED_EVENT, onSynced);
   }, [loadData]);
 
   const openCreate = () => {
@@ -154,11 +169,19 @@ export function VolunteerAssignmentsTab() {
         notes: notes || null,
       };
       if (editing) {
-        await updateVolunteerAssignment(editing.id, user.id, payload);
-        showToast('success', 'Volunteer assignment updated');
+        const res = await updateVolunteerAssignment(editing.id, user.id, payload, activeChurch.id);
+        showToast(
+          isQueuedOffline(res) ? 'info' : 'success',
+          isQueuedOffline(res) ? 'Saved offline' : 'Volunteer assignment updated',
+          isQueuedOffline(res) ? 'Will sync automatically when online.' : undefined
+        );
       } else {
-        await createVolunteerAssignment(activeChurch.id, user.id, payload);
-        showToast('success', 'Volunteer assigned');
+        const res = await createVolunteerAssignment(activeChurch.id, user.id, payload);
+        showToast(
+          isQueuedOffline(res) ? 'info' : 'success',
+          isQueuedOffline(res) ? 'Saved offline' : 'Volunteer assigned',
+          isQueuedOffline(res) ? 'Will sync automatically when online.' : undefined
+        );
       }
       setModalOpen(false);
       await loadData();
@@ -170,11 +193,19 @@ export function VolunteerAssignmentsTab() {
   };
 
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !activeChurch || !user) return;
     setDeleting(true);
     try {
-      await deleteVolunteerAssignment(deleteTarget.id);
-      showToast('success', 'Assignment removed');
+      const res = await deleteVolunteerAssignment(deleteTarget.id, {
+        userId: user.id,
+        churchId: activeChurch.id,
+        label: deleteTarget.volunteer_name,
+      });
+      showToast(
+        res.queued ? 'info' : 'success',
+        res.queued ? 'Delete queued offline' : 'Assignment removed',
+        res.queued ? 'Will sync when online.' : undefined
+      );
       setDeleteTarget(null);
       await loadData();
     } catch (error) {
@@ -375,33 +406,72 @@ export function VolunteerAssignmentsTab() {
             </div>
           ) : null}
 
-          <FormField id="vol-name" label="Volunteer Name" required hint="Example: Bro. Mark Reyes">
+          <FormField
+            id="vol-name"
+            label="Volunteer Name"
+            required
+            hint="Pick from list or type any name"
+          >
             <TextInput
               id="vol-name"
+              list="vol-people-suggestions"
               value={volunteerName}
               onChange={(e) => setVolunteerName(e.target.value)}
+              placeholder="Select or type volunteer name"
               required
             />
           </FormField>
 
-          <FormField id="vol-role" label="Assigned Role / Task" required hint="Example: Song Leader, Usher, Sound Technician">
+          <FormField
+            id="vol-role"
+            label="Assigned Role / Task"
+            required
+            hint="Pick from list or type a role"
+          >
             <TextInput
               id="vol-role"
+              list="vol-role-suggestions"
               value={roleTask}
               onChange={(e) => setRoleTask(e.target.value)}
+              placeholder="Select or type role"
               required
             />
           </FormField>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField id="vol-team" label="Ministry Team" required hint="Example: Worship & Music, Ushering">
+            <FormField
+              id="vol-team"
+              label="Ministry Team"
+              required
+              hint="Pick from list or type a ministry"
+            >
               <TextInput
                 id="vol-team"
+                list="vol-ministry-suggestions"
                 value={ministryTeam}
                 onChange={(e) => setMinistryTeam(e.target.value)}
+                placeholder="Select or type team"
                 required
               />
             </FormField>
+
+            <datalist id="vol-people-suggestions">
+              {peopleSuggestions.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+
+            <datalist id="vol-role-suggestions">
+              {COMMON_VOLUNTEER_ROLES.map((role) => (
+                <option key={role} value={role} />
+              ))}
+            </datalist>
+
+            <datalist id="vol-ministry-suggestions">
+              {COMMON_MINISTRIES.map((ministry) => (
+                <option key={ministry} value={ministry} />
+              ))}
+            </datalist>
 
             <FormField id="vol-date" label="Service / Duty Date" required>
               <TextInput

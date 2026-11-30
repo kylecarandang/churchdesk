@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Church as ChurchIcon, KeyRound, LogOut, Smartphone, User } from 'lucide-react';
+import { Church as ChurchIcon, CloudUpload, KeyRound, LogOut, RefreshCw, Smartphone, User } from 'lucide-react';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
 import { Card, CardHeader } from '../components/common/Card';
@@ -8,6 +8,7 @@ import { SelectInput } from '../components/forms/SelectInput';
 import { TextInput } from '../components/forms/TextInput';
 import { useAuth } from '../hooks/useAuth';
 import { useInstallPrompt } from '../hooks/useInstallPrompt';
+import { useOfflineSync } from '../hooks/useOfflineSync';
 import { useToast } from '../hooks/useToast';
 import { ROLE_LABELS } from '../lib/permissions';
 import { getFriendlyErrorMessage, getSupabase } from '../lib/supabase';
@@ -26,6 +27,7 @@ export default function Settings() {
   } = useAuth();
   const { showToast } = useToast();
   const { canInstall, isInstalled, promptInstall } = useInstallPrompt();
+  const { isOnline, pendingCount, syncing, syncNow } = useOfflineSync();
 
   const canEditChurch = can('can_manage_users');
 
@@ -356,6 +358,40 @@ export default function Settings() {
         </form>
       </Card>
 
+      {/* Offline Sync Status */}
+      <Card>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <CloudUpload className="h-5 w-5 text-forest-700 shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-semibold text-base text-ink-900">Offline Viewing &amp; Auto-Sync</h2>
+                <Badge tone={isOnline ? 'success' : 'warning'}>
+                  {isOnline ? 'Online' : 'Offline'}
+                </Badge>
+              </div>
+              <p className="text-sm text-ink-600 mt-0.5 tabular-nums">
+                {pendingCount > 0
+                  ? `${pendingCount} offline ${pendingCount === 1 ? 'change' : 'changes'} waiting to sync to Supabase. Local cache clears automatically when you Sign Out.`
+                  : 'All changes are synced. Recent records are stored privately in this browser so you can view and queue edits even without internet.'}
+              </p>
+            </div>
+          </div>
+
+          {pendingCount > 0 && isOnline ? (
+            <Button
+              variant="secondary"
+              loading={syncing}
+              onClick={() => void syncNow()}
+              icon={<RefreshCw className="h-4 w-4" />}
+              className="shrink-0"
+            >
+              Sync Now
+            </Button>
+          ) : null}
+        </div>
+      </Card>
+
       {/* App & PWA Info */}
       <Card>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -366,7 +402,7 @@ export default function Settings() {
               <p className="text-sm text-ink-600 mt-0.5">
                 {isInstalled
                   ? 'ChurchDesk is currently running in installed app mode.'
-                  : 'For security, church records and financial data are never stored publicly offline. You can install the app shell on Android Chrome for quick home-screen access.'}
+                  : 'Install ChurchDesk on your Android Chrome home screen for quick one-tap access and offline support.'}
               </p>
             </div>
           </div>
